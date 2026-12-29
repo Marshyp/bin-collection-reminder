@@ -1,0 +1,9 @@
+{
+  "provider": "demo",
+  "propertyId": "",
+  "apiToken": "",
+  "skillId": "",
+  "reminderTime": "19:00",
+  "gardenWasteSubscribed": false,
+  "enableTestReminder": true
+}

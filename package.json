@@ -1,0 +1,16 @@
+{
+  "name": "bin-collection-reminder",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A UK bin collection Alexa skill with native reminders",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "setup": "node scripts/setup-property.js",
+    "demo": "node scripts/demo.js",
+    "package:lambda": "node scripts/package-lambda.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "UNLICENSED"
+}

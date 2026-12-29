@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+!.env.example
+config.local.json
+.property-lookup.json
+dist/
+*.zip
+.DS_Store

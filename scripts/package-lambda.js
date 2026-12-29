@@ -1,0 +1,13 @@
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const {spawnSync}=require('node:child_process');
+const root=path.join(__dirname,'..');
+const dist=path.join(root,'dist');
+const out=path.join(dist,'bin-buddy-lambda.zip');
+fs.mkdirSync(dist,{recursive:true});
+if(fs.existsSync(out))fs.unlinkSync(out);
+const names=['index.js','package.json','config.js','dates.js','provider.js','reminders.js'];
+const r=spawnSync('zip',['-q',out,...names],{cwd:path.join(root,'lambda'),stdio:'inherit'});
+if(r.status!==0)throw Error('Install the zip utility and run again. Private config is deliberately excluded.');
+console.log('Created dist/bin-buddy-lambda.zip (no private configuration).');

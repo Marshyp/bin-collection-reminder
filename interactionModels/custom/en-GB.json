@@ -1,0 +1,41 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "bin buddy",
+      "intents": [
+        {"name":"AMAZON.CancelIntent","samples":[]},
+        {"name":"AMAZON.HelpIntent","samples":[]},
+        {"name":"AMAZON.StopIntent","samples":[]},
+        {"name":"AMAZON.FallbackIntent","samples":[]},
+        {"name":"AMAZON.YesIntent","samples":[]},
+        {"name":"AMAZON.NoIntent","samples":[]},
+        {"name":"NextCollectionIntent","samples":["when is the next collection","what are my next bins","which bins are next","what bins go out next","when is bin day","what is my next bin day"]},
+        {"name":"TomorrowIntent","samples":["what bins go out tomorrow","which bins are due tomorrow","is it bin day tomorrow","what is collected tomorrow","check tomorrow's bins"]},
+        {"name":"TodayIntent","samples":["what bins go out today","which bins are due today","is it bin day today","what is collected today"]},
+        {"name":"UpcomingIntent","samples":["what are my upcoming collections","list my collection dates","show my bin schedule","what is the bin calendar","list the next collections"]},
+        {"name":"DateIntent","slots":[{"name":"Date","type":"AMAZON.DATE"}],"samples":["which bins are due on {Date}","what bins go out on {Date}","what is collected on {Date}","check bins for {Date}"]},
+        {"name":"BinIntent","slots":[{"name":"Bin","type":"BIN_NAME"}],"samples":["when is my {Bin} bin collected","when is the {Bin} bin due","when does the {Bin} go out","when is {Bin} collected","when is the next {Bin} collection"]},
+        {"name":"SetReminderIntent","samples":["set a bin reminder","remind me to put out my bins","set the next bin reminder","set another bin reminder","remind me about bin day"]},
+        {"name":"TestReminderIntent","samples":["set a test reminder","test the display","test a reminder","test bin buddy"]}
+      ],
+      "types": [
+        {"name":"BIN_NAME","values":[
+          {"name":{"value":"blue"}},
+          {"name":{"value":"green"}},
+          {"name":{"value":"grey","synonyms":["gray"]}},
+          {"name":{"value":"black"}},
+          {"name":{"value":"brown"}},
+          {"name":{"value":"red"}},
+          {"name":{"value":"yellow"}},
+          {"name":{"value":"purple"}},
+          {"name":{"value":"orange"}},
+          {"name":{"value":"white"}},
+          {"name":{"value":"recycling"}},
+          {"name":{"value":"refuse","synonyms":["general waste","rubbish"]}},
+          {"name":{"value":"garden","synonyms":["garden waste"]}},
+          {"name":{"value":"food","synonyms":["food waste"]}}
+        ]}
+      ]
+    }
+  }
+}
