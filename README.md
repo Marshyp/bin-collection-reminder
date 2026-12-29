@@ -17,18 +17,22 @@ Amazon's [APL support matrix](https://developer.amazon.com/en-GB/docs/alexa/alex
 
 ## Test locally
 
-Requires Node.js 22 or newer. There are no runtime NPM dependencies.
+Requires Node.js 22.19 or newer (Node.js 24 recommended), NPM and OpenSSL for test certificates. The Worker uses PKIjs for certificate-chain verification; the Lambda fallback remains dependency-free.
 
 ```sh
+npm ci
 npm test
 npm run demo
+npm run build
 ```
 
-The automated tests use mocked requests and fixture data; they do not create Alexa reminders or transmit any addresses to external services.
+Tests use generated RSA certificates, signed requests, mocked collection/reminder APIs and a signed end-to-end test inside local Cloudflare workerd. They do not create Alexa reminders or transmit addresses. The dry-run build does not deploy anything.
 
-## Deploy to Alexa (without an address)
+## Deploy to Cloudflare Workers (recommended, no AWS account)
 
-The following steps use a self-hosted Lambda. **Amazon stopped offering new Alexa-hosted skills on 8 December 2026** ([Amazon documentation](https://developer.amazon.com/en-GB/docs/alexa/hosted-skills/alexa-hosted-skills-git-import.html)). An AWS account is required; normal Lambda and logging charges may apply.
+Bin Buddy is designed for the Cloudflare Workers Free plan and a standard HTTPS endpoint. No KV, D1, Durable Object, cron job, paid binding or custom domain is required. Check your account is on the Free plan before deploying. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) currently includes 100,000 requests per day (account-wide) and 10 ms CPU per invocation. Low traffic does not guarantee cold certificate verification fits the CPU allowance; test on the actual edge. Do not upgrade automatically or disable authentication if CPU limits are exceeded.
+
+Amazon stopped offering new Alexa-hosted skills on 8 December 2026 ([Amazon documentation](https://developer.amazon.com/en-GB/docs/alexa/hosted-skills/alexa-hosted-skills-git-import.html)). An existing Alexa skill can retain its invocation name, interaction model and skill ID.
 
 ### 1. Create the skill
 
@@ -38,28 +42,36 @@ The following steps use a self-hosted Lambda. **Amazon stopped offering new Alex
 4. In Build > Interaction Model > JSON Editor, paste the contents of [interactionModels/custom/en-GB.json](interactionModels/custom/en-GB.json). Save and build the model.
 5. In Build > Permissions, enable **Reminders**. Do not enable unnecessary device/address permissions.
 
-### 2. Deploy the Lambda
+### 2. Deploy the Worker
 
-1. In AWS Lambda, select **Europe (Ireland), eu-west-1**. Create a function from scratch called `bin-buddy`, using a supported Node.js runtime (22 or later). Set handler `index.handler` and timeout to 10 seconds (Alexa still has its own response deadline). Use a least-privilege execution role for basic Lambda logging; no DynamoDB access is required for this MVP.
-2. From the repo root run:
+Use Wrangler:
 
-   ```sh
-   npm run package:lambda
-   ```
+```sh
+git clone https://github.com/Marshyp/bin-collection-reminder.git
+cd bin-collection-reminder
+npm ci
+npx wrangler login
+npm run build
+npm run deploy
+```
 
-   This uses the local `zip` utility and writes `dist/bin-buddy-lambda.zip`. Its explicit allow-list excludes every private configuration file. Upload the archive to the Lambda code editor. Alternatively create the six listed files directly in the Lambda code editor from the `lambda/` directory.
-3. Configure the Lambda environment variables:
+Wrangler generates the trust-store index from Node's bundled public roots, bundles the code and deploys the Worker named `bin-collection-reminder`. The configuration enables the default `workers.dev` endpoint and disables preview URLs and observability. The service fails closed until the exact Alexa skill ID is configured.
 
-   | Name | Value |
-   | --- | --- |
-   | `ALEXA_SKILL_ID` | Your exact Alexa skill ID |
-   | `BIN_PROVIDER` | `demo` |
-   | `BIN_REMINDER_TIME` | `19:00` |
-   | `ENABLE_TEST_REMINDER` | `true` |
+```sh
+npx wrangler secret put ALEXA_SKILL_ID
+```
 
-4. Add an **Alexa Skills Kit** trigger, enable application/skill ID verification, and enter your exact skill ID. Do not add a public Function URL or API Gateway endpoint. The Alexa trigger and application-ID check restrict invocation to the intended skill.
-5. Copy the Lambda ARN to Build > Endpoint in the Alexa console, select AWS Lambda ARN and set the appropriate/default endpoint. Save the endpoints, then build the model if prompted.
-6. In the Alexa console's Test tab, enable testing in Development mode. Test the phrases below in the simulator and on the Echo Spot registered to the same account and locale.
+Paste the exact skill ID at the prompt. Demo mode is the default.
+
+Alternatively, connect the repository in the Cloudflare Workers dashboard: select the `main` production branch, repository root, Node 24 and deploy command `npm run deploy`. Set `ALEXA_SKILL_ID` as an encrypted Worker secret in Settings > Variables and Secrets, not a build-time variable. The build command can be left blank; Wrangler runs the custom trust-store preparation itself. Do not enable paid services.
+
+1. Copy the HTTPS Worker URL from the actual successful deployment (for example, `https://bin-collection-reminder.YOUR-SUBDOMAIN.workers.dev`).
+2. Open `/health` on that URL. It reports liveness, not whether Alexa is configured.
+3. In Alexa Developer Console > Build > Endpoint select **HTTPS**. Set the default endpoint to the actual Worker URL followed by `/alexa`. Select **My development endpoint has a certificate from a trusted certificate authority**. Save endpoints.
+4. Enable Development testing. Say “Alexa, open Bin Buddy”. A successful demo response is labelled as sample data.
+5. Check Cloudflare invocation outcomes for CPU limit errors, especially after cold starts. If the 10 ms limit is repeatedly exceeded, stop and investigate an efficient alternative rather than upgrading or weakening authentication.
+
+The Worker accepts POST at `/alexa` and a non-sensitive GET liveness check at `/health`. An unsigned POST must return HTTP 400, never a skill response. Preserve the Alexa signature headers and exact request body. Avoid login gates, CAPTCHA challenges, body transforms and redirect rules on the Alexa endpoint.
 
 ### 3. Test the Echo Spot screen
 
@@ -88,18 +100,29 @@ The interactive script will request your postcode, ask you to select and confirm
 
 **Never commit the private configuration or pending lookup file.** The public GitHub repo contains no household information. If a property ID or provider token is ever exposed, remove it from the deployment and rotate the token if applicable.
 
-In the AWS Lambda environment configuration, copy the private settings into the following variables (do not upload the private file in the ZIP):
+Configure your property on Cloudflare using encrypted Worker secrets (runtime values, not build variables):
 
-| Name | Value |
+| Secret | Value |
 | --- | --- |
-| `BIN_PROVIDER` | `whenisbins` |
-| `WHENISBINS_PROPERTY_ID` | The exact property ID from private config |
+| `WHENISBINS_PROPERTY_ID` | Exact property ID from private config |
 | `WHENISBINS_API_TOKEN` | Optional free API token |
-| `GARDEN_WASTE_SUBSCRIBED` | `true` only if you subscribe |
-| `ALEXA_SKILL_ID` | Same exact skill ID as above |
-| `BIN_REMINDER_TIME` | `19:00` (or another UK local HH:MM time) |
+| `GARDEN_WASTE_SUBSCRIBED` | `true` only if subscribed |
+| `BIN_REMINDER_TIME` | Optional UK local HH:MM (defaults to 19:00) |
+| `BIN_PROVIDER` | `whenisbins` (set last) |
 
-Save and test with your actual schedule. Confirm the first dates against the official council checker before relying on reminders. Private Lambda environment variables are not part of the public repo; restrict AWS access and use appropriate encryption/secret storage for your deployment.
+For example, run the following commands and paste values at the private prompts:
+
+```sh
+npx wrangler secret put WHENISBINS_PROPERTY_ID
+npx wrangler secret put WHENISBINS_API_TOKEN
+npx wrangler secret put GARDEN_WASTE_SUBSCRIBED
+npx wrangler secret put BIN_REMINDER_TIME
+npx wrangler secret put BIN_PROVIDER
+```
+
+Skip optional secrets if not applicable. Do not upload `lambda/config.local.json`; it remains local, ignored by Git and excluded from the Worker bundle. To return to sample data, set `BIN_PROVIDER` to `demo`. The existing `ALEXA_SKILL_ID` remains configured.
+
+Test with your actual schedule and confirm the first dates against the council checker before relying on reminders.
 
 ## Try these utterances
 
@@ -125,25 +148,39 @@ A daily Alexa Routine with a custom action such as “ask Bin Buddy what bins go
 
 ## Architecture and security
 
-- `lambda/index.js`: voice interaction, consent flow, application-ID guard.
+- `worker/index.mjs`: HTTP adapter, mandatory configured skill ID, route/body checks, no-store responses.
+- `worker/auth.mjs`: requires Signature-256, canonical Amazon certificate URL, raw-byte RSA-SHA256 signature, exact SAN, PKIjs trust-chain validation against independent Node roots, certificate dates and a ±150-second timestamp window.
+- `scripts/generate-trust-store.js`: build-time public CA root index; never trust a root merely because Alexa supplies it.
+- `lambda/skill.js`: shared voice interaction, consent flow, application-ID guard.
+- `lambda/index.js`: optional AWS Lambda adapter.
+- `lambda/settings.js`: shared environment configuration.
 - `lambda/provider.js`: provider interface, WhenIsBins adapter, exact-address validation, 5-minute warm-instance cache, ETag and Retry-After handling.
 - `lambda/dates.js`: UK calendar dates and local reminder times across GMT/BST.
 - `lambda/reminders.js`: native Alexa Reminders REST API payloads; fixed approved regional API hosts; duplicate checks.
 - `scripts/setup-property.js`: interactive setup, private local configuration, durable lookup idempotency.
 - `test/`: offline unit/integration-style tests.
 
-No address, tokens, raw event, or raw provider errors are logged by skill code. Lambda's cold starts reset the in-memory cache; the provider also caches its own schedules. Existing provider schedules are read with ETags when possible. A failed live read never silently invents dates. This is a **single-household development skill**, not a multi-tenant public service. Do not distribute the configured skill to other households. Future public use would need separate per-user identity, storage, consent, provider approval and reliability work.
+No address, tokens, raw event, or raw provider errors are logged by skill code. Cloudflare isolates can be evicted; caches are per isolate and best-effort. Validated certificate keys are cached for up to 15 minutes (never beyond certificate expiry), for at most four URLs. The provider also caches its own schedules. Existing provider schedules are read with ETags when possible. A failed live read never silently invents dates. This is a **single-household development skill**, not a multi-tenant public service. Do not distribute the configured skill to other households. Future public use would need separate per-user identity, storage, consent, provider approval and reliability work.
 
 ## Known limitations
 
 - Direct Trafford data endpoints are not yet verified; the provider is the third-party WhenIsBins service, not an official Trafford API.
-- Real property data, Alexa interaction model build, Lambda invocation, Alexa permissions and the physical display require live testing.
+- Real property data, production Alexa signatures/certificate chains, live Worker CPU limits, Alexa permissions and the physical display require live testing. Local workerd tests use a generated CA and do not measure production edge CPU.
+- Certificate status is validated by time and trusted chain, not live CRL/OCSP checks. A rotated signing key at the same URL may need up to the 15-minute certificate-cache TTL to be accepted. Timestamp checks reject requests outside 150 seconds but are not a distributed replay cache; existing alert checks provide best-effort reminder deduplication.
 - Alexa's API controls reminder rendering and notification timing. Custom graphics cannot be rendered on the 2024 Echo Spot.
 - The application currently reads existing stored schedules; if the provider has no current schedule, rerun property setup.
 - No unattended reminder creation or background reconciliation; already-set reminders do not automatically follow later council changes.
 - No licence has been selected yet.
 
+## Optional AWS Lambda fallback
+
+The previous Lambda backend remains available as an alternative, not a deployment dependency. Run `npm run package:lambda` to produce the ZIP containing the shared dependency-free handler and Lambda adapter. Deploy to Europe (Ireland), use a supported Node.js runtime and `index.handler`, restrict the Alexa Skills Kit trigger to the exact skill ID, and select the AWS Lambda ARN endpoint in Alexa instead of HTTPS. Set the same configuration through Lambda environment variables. AWS costs/limits are separate; this repository does not deploy AWS resources.
+
 ## References
+
+- [Alexa HTTPS custom skill verification](https://developer.amazon.com/en-GB/docs/alexa/custom-skills/host-a-custom-skill-as-a-web-service.html)
+- [Cloudflare Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)
+- [Cloudflare Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
 - [Trafford Council bin collection checker](https://www.trafford.gov.uk/bincollections)
 - [WhenIsBins API guide](https://whenisbins.com/v1/guide)
